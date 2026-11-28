@@ -583,12 +583,14 @@ function exportBaseName(model){
 // モバイルは共有メニュー、それ以外はダウンロード。共有できたら true
 async function saveBlob(blob, filename){
   const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-  const file = new File([blob], filename, {type: blob.type});
-  if(isMobile && navigator.canShare && navigator.canShare({files:[file]})){
-    try{
-      await navigator.share({files:[file], title: filename});
-      return true;
-    }catch(_){}
+  if (isMobile && navigator.canShare) {
+    const file = new File([blob], filename, {type: blob.type});
+    if (navigator.canShare({files:[file]})) {
+      try {
+        await navigator.share({files:[file], title: filename});
+        return true;
+      } catch (_) {}
+    }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -610,7 +612,10 @@ async function downloadPNG(tall, onStatus){
   if(built.error){ if(onStatus) onStatus("err", built.error); return; }
 
   const cv = tall ? toTallCanvas(built.canvas, 1440, cardPalette(built.model).bg) : built.canvas;
-  const blob = await new Promise(res => cv.toBlob(res, "image/png"));
+  if (cv !== built.canvas) built.canvas.width = built.canvas.height = 0;
+  let blob;
+  try { blob = await new Promise(res => cv.toBlob(res, "image/png")); }
+  finally { cv.width = cv.height = 0; }
   if(!blob){
     report("err", "PNG生成に失敗しました");
     return;
@@ -651,24 +656,21 @@ async function downloadReel(btn, onStatus, portrait){
     if(built.error){ onStatus("err", built.error); return; }
     const M = await loadMediabunny();
     const img = portrait ? toTallCanvas(built.canvas, 1920, cardPalette(built.model).bg) : built.canvas;
-    const W = img.width, H = img.height;
-    const cv = document.createElement("canvas");
-    cv.width = W; cv.height = H;
-    const cx = cv.getContext("2d");
-    cx.imageSmoothingQuality = "high";
-    const output = new M.Output({format: new M.Mp4OutputFormat(), target: new M.BufferTarget()});
-    const src = new M.CanvasSource(cv, {codec: "avc", bitrate: M.QUALITY_HIGH});
-    output.addVideoTrack(src, {frameRate: REEL_FPS});
-    await output.start();
-    const N = REEL_SEC * REEL_FPS;
-    for(let i=0;i<N;i++){
-      const k = 1 + REEL_ZOOM * (i/(N-1)), w = W*k, h = H*k;   // 真ん中を中心に、一定の速さで寄る
-      cx.drawImage(img, (W-w)/2, (H-h)/2, w, h);
-      await src.add(i/REEL_FPS, 1/REEL_FPS);
-      if(i % 60 === 0) btn.textContent = `作成中…${Math.round(i/N*100)}%`;
+    if (img !== built.canvas) built.canvas.width = built.canvas.height = 0;
+    let blob;
+    try {
+      const options = { width: img.width, height: img.height, quality: M.QUALITY_HIGH, frameRate: REEL_FPS, hardwareAcceleration: "prefer-hardware" };
+      const preferHardware = await M.canEncodeVideo("avc", options).catch(() => false);
+      if (preferHardware) {
+        try { blob = await encodeReel(M, img, btn, "prefer-hardware"); }
+        catch (error) {
+          if (!(error instanceof ReelEncodeFailure)) throw error;
+        }
+      }
+      blob ??= await encodeReel(M, img, btn);
+    } finally {
+      img.width = img.height = 0;
     }
-    await output.finalize();
-    const blob = new Blob([output.target.buffer], {type: "video/mp4"});
     const shared = await saveBlob(blob, `${exportBaseName(built.model)}${portrait ? "_9x16" : ""}.mp4`);
     onStatus("ok", shared ? "共有メニューを開きました" : `${portrait ? "縦長" : "正方形"}の動画（${REEL_SEC}秒・mp4）を書き出しました`);
   }catch(e){
@@ -676,6 +678,36 @@ async function downloadReel(btn, onStatus, portrait){
   }finally{
     btn.disabled = false;
     btn.textContent = label;
+  }
+}
+
+class ReelEncodeFailure extends Error {}
+
+async function encodeReel(M, img, btn, hardwareAcceleration) {
+  const W = img.width, H = img.height;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const output = new M.Output({format: new M.Mp4OutputFormat(), target: new M.BufferTarget()});
+  try {
+    const cx = cv.getContext("2d");
+    cx.imageSmoothingQuality = "high";
+    const src = new M.CanvasSource(cv, {codec: "avc", bitrate: M.QUALITY_HIGH, hardwareAcceleration});
+    output.addVideoTrack(src, {frameRate: REEL_FPS});
+    await output.start();
+    const N = REEL_SEC * REEL_FPS;
+    for (let i = 0; i < N; i++) {
+      const k = 1 + REEL_ZOOM * (i / (N - 1)), w = W * k, h = H * k;
+      cx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      try { await src.add(i / REEL_FPS, 1 / REEL_FPS); }
+      catch (error) { throw new ReelEncodeFailure(error.message, { cause: error }); }
+      if (i % 60 === 0) btn.textContent = `作成中…${Math.round(i / N * 100)}%`;
+    }
+    try { await output.finalize(); }
+    catch (error) { throw new ReelEncodeFailure(error.message, { cause: error }); }
+    return new Blob([output.target.buffer], {type: "video/mp4"});
+  } finally {
+    try { if (output.state !== "finalized") await output.cancel().catch(() => {}); }
+    finally { cv.width = cv.height = 0; }
   }
 }
 

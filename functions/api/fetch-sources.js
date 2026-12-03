@@ -129,7 +129,34 @@ async function fetchOne(src) {
   return out;
 }
 
+// ---------- 合言葉（2026-12-03 すみぽん「ツール側に ID を入れて、Cloudflare に登録したものと一致しなければ使えない」）----------
+// ・Cloudflare Pages の環境変数 MIA_KEYS（シークレット。カンマ区切りで複数可＝入れ替え用）に登録した合言葉と、
+//   画面が送るヘッダー X-MIA-Key が一致したときだけデータを取る。
+// ・MIA_KEYS が無いあいだは今までどおり誰でも使える（設定してから効く）。
+async function digest(s) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))));
+}
+async function keyOk(env, given) {
+  const keys = String((env && env.MIA_KEYS) || "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (!keys.length) return true;
+  if (!given) return false;
+  const g = await digest(given);
+  let ok = false;
+  for (const k of keys) {
+    const d = await digest(k);
+    let diff = 0;
+    for (let i = 0; i < d.length; i++) diff |= d[i] ^ g[i];   // 長さは同じ（ハッシュ）。比べる時間で中身が分からないように
+    if (diff === 0) ok = true;
+  }
+  return ok;
+}
+
 export async function onRequest(context) {
+  if (!(await keyOk(context.env, context.request.headers.get("X-MIA-Key")))) {
+    return new Response(JSON.stringify({ ok: false, needKey: true, error: "合言葉が違うか、入っていません" }), {
+      status: 401, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
   const results = await Promise.all(SOURCES.map(fetchOne));
   return new Response(JSON.stringify({ fetchedAt: new Date().toISOString(), sources: results }), {
     headers: {

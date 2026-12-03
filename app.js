@@ -930,6 +930,13 @@ function autoRenderSources(sources){
 
 // ==================== 銘柄辞書：Excel/CSV 取込＆保存（引用元プログラム準拠） ====================
 const MIA_PREFIX = "mia_";
+// 合言葉（データ取得の /api/fetch-sources に X-MIA-Key で付ける。値はこのブラウザだけに残す）
+function autoKeyGet(){ try{ return localStorage.getItem(MIA_PREFIX + "key") || ""; }catch(e){ return ""; } }
+function autoKeyShow(ok){
+  const el = document.getElementById("autoKeyInfo"); if(!el) return;
+  const has = !!autoKeyGet();
+  el.textContent = !ok ? "⚠ 合言葉が違うか、入っていません" : (has ? "このブラウザに覚えています（変えるときは入れ直して保存）" : "未設定");
+}
 
 // ブラウザに保存済みの取込辞書があれば同梱版より優先
 function autoLoadCustomDict(){
@@ -1247,7 +1254,8 @@ rank\tsector\tpct\tper
     if(resultEl) resultEl.innerHTML = "";
     if($("autoAsOf")) $("autoAsOf").innerHTML = "";
     try{
-      const res = await fetch("/api/fetch-sources");
+      const res = await fetch("/api/fetch-sources", { headers: { "X-MIA-Key": autoKeyGet() } });
+      if(res.status === 401){ autoKeyShow(false); throw new Error("合言葉が違うか、入っていません。上の「合言葉」に入れて「保存」してから、もう一度押してください"); }
       if(!res.ok) throw new Error("サーバー応答エラー: " + res.status);
       const data = await res.json();
       const sources = data.sources || [];
@@ -1278,6 +1286,16 @@ rank\tsector\tpct\tper
       btn.textContent = label;
     }
   };
+
+  // 合言葉（このブラウザに覚える。2026-12-03）
+  const keyBtn = $("btnAutoKey");
+  if(keyBtn) keyBtn.addEventListener("click", () => {
+    const v = ($("autoKey").value || "").trim();
+    try{ if(v) localStorage.setItem(MIA_PREFIX + "key", v); else localStorage.removeItem(MIA_PREFIX + "key"); }catch(e){}
+    $("autoKey").value = "";
+    autoKeyShow(true);
+  });
+  autoKeyShow(true);
 
   const autoBtn = $("btnAutoFetch");
   if(autoBtn) autoBtn.addEventListener("click", autoFetch);

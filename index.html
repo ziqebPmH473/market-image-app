@@ -70,8 +70,10 @@
             <input id="autoKey" type="password" autocomplete="current-password" placeholder="合言葉" />
           </label>
           <button id="btnAutoKey" class="btn">保存</button>
+          <button id="btnAutoLog" class="btn" title="誰がいつデータ取得したかの記録（見られる人だけ）">アクセス履歴</button>
           <span id="autoKeyInfo" class="auto-timing-info"></span>
         </div>
+        <div id="autoLog" class="auto-result" style="display:none"></div>
         <div class="auto-dict-row">
           <div id="autoDictInfo" class="auto-dict"></div>
           <label class="btn auto-import">📁 Excel/CSV取込<input id="autoMeigaraFile" type="file" accept=".xls,.xlsx,.xlsm,.csv" style="display:none" /></label>

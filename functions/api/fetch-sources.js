@@ -6,6 +6,8 @@
 // ・stock-slide-generator の同名 Function から必要ソースのみ抽出・調整
 // ============================================================
 
+import { whoIs, writeLog } from "../_shared/keys.js";
+
 const SOURCES = [
   { key: "nomura_index",        label: "野村：指数",       url: "https://quote.nomura.co.jp/nomura/cgi-bin/quote.cgi?template=nomura_tp_index_01" },
   { key: "nikkei_rise",         label: "日経：上昇率",     url: "https://www.nikkei.com/marketdata/ranking-jp/price-rise/?market=G_TP" },
@@ -129,35 +131,17 @@ async function fetchOne(src) {
   return out;
 }
 
-// ---------- 合言葉（2026-12-03 すみぽん「ツール側に ID を入れて、Cloudflare に登録したものと一致しなければ使えない」）----------
-// ・Cloudflare Pages の環境変数 MIA_KEYS（シークレット。カンマ区切りで複数可＝入れ替え用）に登録した合言葉と、
-//   画面が送るヘッダー X-MIA-Key が一致したときだけデータを取る。
-// ・MIA_KEYS が無いあいだは今までどおり誰でも使える（設定してから効く）。
-async function digest(s) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))));
-}
-async function keyOk(env, given) {
-  const keys = String((env && env.MIA_KEYS) || "").split(",").map((k) => k.trim()).filter(Boolean);
-  if (!keys.length) return true;
-  if (!given) return false;
-  const g = await digest(given);
-  let ok = false;
-  for (const k of keys) {
-    const d = await digest(k);
-    let diff = 0;
-    for (let i = 0; i < d.length; i++) diff |= d[i] ^ g[i];   // 長さは同じ（ハッシュ）。比べる時間で中身が分からないように
-    if (diff === 0) ok = true;
-  }
-  return ok;
-}
-
+// 合言葉（人・AI ごと）とアクセスの記録：functions/_shared/keys.js（2026-12-03）
 export async function onRequest(context) {
-  if (!(await keyOk(context.env, context.request.headers.get("X-MIA-Key")))) {
+  const who = await whoIs(context.env, context.request.headers.get("X-MIA-Key"));
+  if (!who.open && !who.name) {
+    await writeLog(context, { who: null, op: "データ取得", result: "断った", reason: context.request.headers.get("X-MIA-Key") ? "合言葉が違う" : "合言葉なし" });
     return new Response(JSON.stringify({ ok: false, needKey: true, error: "合言葉が違うか、入っていません" }), {
       status: 401, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
   const results = await Promise.all(SOURCES.map(fetchOne));
+  await writeLog(context, { who: who.name || "（合言葉の設定なし）", op: "データ取得", result: "成功", ok: results.filter((r) => r.ok).length, total: results.length });
   return new Response(JSON.stringify({ fetchedAt: new Date().toISOString(), sources: results }), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

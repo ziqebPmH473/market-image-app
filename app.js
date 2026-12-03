@@ -1297,6 +1297,21 @@ rank\tsector\tpct\tper
   });
   autoKeyShow(true);
 
+  // アクセスの記録（MIA_ADMINS の人だけ）
+  const logBtn = $("btnAutoLog");
+  if(logBtn) logBtn.addEventListener("click", async () => {
+    const box = $("autoLog");
+    if(box.style.display !== "none" && box.dataset.open === "1"){ box.style.display = "none"; box.dataset.open = ""; return; }
+    box.style.display = ""; box.dataset.open = "1"; box.textContent = "読み込み中…";
+    try{
+      const res = await fetch("/api/access-log?days=14", { headers: { "X-MIA-Key": autoKeyGet() } });
+      const d = await res.json();
+      if(!d.ok) throw new Error(d.error || ("HTTP " + res.status));
+      const rows = d.logs.map(x => `<tr><td>${autoEsc(x.jst)}</td><td>${autoEsc(x.who || "（不明）")}</td><td>${autoEsc(x.op || "")}</td><td>${autoEsc(x.result || "")}${x.reason ? "：" + autoEsc(x.reason) : ""}</td><td>${autoEsc(x.ip)}</td><td>${autoEsc([x.country, x.city].filter(Boolean).join(" "))}</td><td>${autoEsc(x.asn || "")}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${autoEsc(x.ua)}">${autoEsc(x.ua)}</td></tr>`).join("");
+      box.innerHTML = `<div style="font-size:12px;margin:4px 0">直近${d.days}日：${d.logs.length}件（新しい順）</div><div style="overflow-x:auto"><table style="font-size:11px;border-collapse:collapse;width:100%"><tr><th>日時（日本）</th><th>だれ</th><th>操作</th><th>結果</th><th>IP</th><th>場所</th><th>回線</th><th>ブラウザ</th></tr>${rows}</table></div>`;
+    }catch(e){ box.textContent = "❌ " + (e && e.message ? e.message : e); }
+  });
+
   const autoBtn = $("btnAutoFetch");
   if(autoBtn) autoBtn.addEventListener("click", autoFetch);
 

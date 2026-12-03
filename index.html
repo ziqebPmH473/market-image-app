@@ -20,6 +20,7 @@
   <nav class="tabs">
     <button id="tabBtnAuto"   class="tab-btn active" data-tab="auto">自動取得（URL→正式化）</button>
     <button id="tabBtnManual" class="tab-btn" data-tab="manual">手動（TSV貼付）</button>
+    <button id="tabBtnSettings" class="tab-btn" data-tab="settings">設定</button>
   </nav>
 
   <main class="app-main">
@@ -40,6 +41,27 @@
       <div id="zenbaStatus" class="status"></div>
     </section>
 
+    <!-- ===== 設定タブ（合言葉。2026-12-03）===== -->
+    <section class="panel tab-panel is-hidden" data-tab="settings">
+      <div class="panel-head"><div class="panel-title">合言葉</div></div>
+      <div class="auto-body">
+        <div class="auto-dict-row">
+          <label class="auto-field">
+            <span>合言葉</span>
+            <input id="autoKey" type="password" autocomplete="current-password" placeholder="合言葉" />
+          </label>
+          <button id="btnAutoKey" class="btn primary">保存</button>
+          <span id="autoKeyInfo" class="auto-timing-info"></span>
+        </div>
+        <div class="hint" style="padding:0">
+          Cloudflare に登録した、あなた（またはその AI）用の合言葉を入れて「保存」します。このブラウザが覚え、「データ取得＆生成」のときに送ります。合言葉は人・AI ごとに別で、だれがいつ使ったかが記録に残ります。
+        </div>
+        <div class="auto-dict-row" style="margin-top:10px">
+          <button id="btnAutoLog" class="btn" title="誰がいつデータ取得したかの記録（見られる人だけ）">アクセス履歴</button>
+        </div>
+        <div id="autoLog" class="auto-result" style="display:none"></div>
+      </div>
+    </section>
     <!-- ===== 自動取得タブ ===== -->
     <section class="panel auto-panel tab-panel" data-tab="auto">
       <div class="panel-head">
@@ -64,16 +86,6 @@
           </label>
           <span id="autoTimingInfo" class="auto-timing-info"></span>
         </div>
-        <div class="auto-dict-row">
-          <label class="auto-field">
-            <span>合言葉</span>
-            <input id="autoKey" type="password" autocomplete="current-password" placeholder="合言葉" />
-          </label>
-          <button id="btnAutoKey" class="btn">保存</button>
-          <button id="btnAutoLog" class="btn" title="誰がいつデータ取得したかの記録（見られる人だけ）">アクセス履歴</button>
-          <span id="autoKeyInfo" class="auto-timing-info"></span>
-        </div>
-        <div id="autoLog" class="auto-result" style="display:none"></div>
         <div class="auto-dict-row">
           <div id="autoDictInfo" class="auto-dict"></div>
           <label class="btn auto-import">📁 Excel/CSV取込<input id="autoMeigaraFile" type="file" accept=".xls,.xlsx,.xlsm,.csv" style="display:none" /></label>

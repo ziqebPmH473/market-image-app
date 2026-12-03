@@ -1255,7 +1255,7 @@ rank\tsector\tpct\tper
     if($("autoAsOf")) $("autoAsOf").innerHTML = "";
     try{
       const res = await fetch("/api/fetch-sources", { headers: { "X-MIA-Key": autoKeyGet() } });
-      if(res.status === 401){ autoKeyShow(false); throw new Error("合言葉が違うか、入っていません。上の「合言葉」に入れて「保存」してから、もう一度押してください"); }
+      if(res.status === 401){ autoKeyShow(false); throw new Error("合言葉が違うか、入っていません。「設定」タブの合言葉に入れて「保存」してから、もう一度押してください"); }
       if(!res.ok) throw new Error("サーバー応答エラー: " + res.status);
       const data = await res.json();
       const sources = data.sources || [];
@@ -1287,13 +1287,19 @@ rank\tsector\tpct\tper
     }
   };
 
-  // 合言葉（このブラウザに覚える。2026-12-03）
+  // 合言葉（設定タブ。このブラウザに覚え、保存したときにサーバーで一致するかを確かめる。2026-12-03）
   const keyBtn = $("btnAutoKey");
-  if(keyBtn) keyBtn.addEventListener("click", () => {
+  if(keyBtn) keyBtn.addEventListener("click", async () => {
     const v = ($("autoKey").value || "").trim();
     try{ if(v) localStorage.setItem(MIA_PREFIX + "key", v); else localStorage.removeItem(MIA_PREFIX + "key"); }catch(e){}
     $("autoKey").value = "";
-    autoKeyShow(true);
+    if(!v){ autoKeyShow(true); return; }
+    const el = $("autoKeyInfo"); if(el) el.textContent = "確かめています…";
+    try{
+      const res = await fetch("/api/key-check", { method: "POST", headers: { "X-MIA-Key": v } });
+      const d = await res.json();
+      if(el) el.textContent = d.ok ? `✅ 一致しました（${d.name}）。このブラウザに覚えました` : `❌ ${d.error || "一致しません"}（このブラウザには覚えましたが、このままではデータ取得できません）`;
+    }catch(e){ if(el) el.textContent = "保存しました（一致するかは確かめられませんでした）"; }
   });
   autoKeyShow(true);
 
